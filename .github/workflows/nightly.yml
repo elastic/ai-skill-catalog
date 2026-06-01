@@ -9,12 +9,14 @@ permissions:
   contents: write
   pages: write
   id-token: write
+  pull-requests: write
 
 jobs:
   crawl:
     runs-on: ubuntu-latest
     outputs:
       skills_changed: ${{ steps.diff.outputs.changed }}
+      deploy_ref: ${{ steps.push.outputs.ref }}
     steps:
       - uses: actions/checkout@v4
 
@@ -36,14 +38,31 @@ jobs:
         run: |
           git diff --quiet site/skills.json && echo "changed=false" >> "$GITHUB_OUTPUT" || echo "changed=true" >> "$GITHUB_OUTPUT"
 
-      - name: Commit updated skills.json
+      - name: Push to branch and open PR
         if: steps.diff.outputs.changed == 'true'
+        id: push
+        env:
+          GH_TOKEN: ${{ secrets.GH_PAT }}
         run: |
+          BRANCH="crawl/$(date -u +%Y-%m-%d)"
+          echo "ref=$BRANCH" >> "$GITHUB_OUTPUT"
           git config user.name "skill-crawler[bot]"
           git config user.email "skill-crawler[bot]@users.noreply.github.com"
+          git checkout -b "$BRANCH"
           git add site/skills.json
-          git commit -m "chore: nightly skill crawl $(date -u +%Y-%m-%d)"
-          git push
+          TOTAL=$(python3 -c "import json; d=json.load(open('site/skills.json')); print(d['total'])")
+          git commit -m "chore: nightly skill crawl $(date -u +%Y-%m-%d) — ${TOTAL} skills"
+          git push origin "$BRANCH"
+          gh pr create \
+            --title "chore: nightly skill crawl $(date -u +%Y-%m-%d)" \
+            --body "Automated nightly crawl update: **${TOTAL} skills** indexed." \
+            --base main \
+            --head "$BRANCH" || true
+
+      - name: Set deploy ref (no changes)
+        if: steps.diff.outputs.changed != 'true'
+        id: push_noop
+        run: echo "ref=main" >> "$GITHUB_OUTPUT"
 
   deploy:
     needs: crawl
@@ -54,7 +73,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
         with:
-          ref: main   # Fetch after potential crawl commit
+          ref: ${{ needs.crawl.outputs.deploy_ref || 'main' }}
 
       - uses: actions/configure-pages@v5
 
