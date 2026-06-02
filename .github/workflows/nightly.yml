@@ -52,11 +52,14 @@ jobs:
           TOTAL=$(python3 -c "import json; d=json.load(open('site/skills.json')); print(d['total'])")
           git commit -m "chore: nightly skill crawl $(date -u +%Y-%m-%d) — ${TOTAL} skills"
           git push origin "$BRANCH"
-          gh pr create \
+          if ! gh pr create \
             --title "chore: nightly skill crawl $(date -u +%Y-%m-%d)" \
             --body "Automated nightly crawl update: **${TOTAL} skills** indexed." \
             --base main \
-            --head "$BRANCH" || true
+            --head "$BRANCH"; then
+            # Don't fail if a PR already exists for this branch; fail on other errors.
+            gh pr view --head "$BRANCH" --json url >/dev/null
+          fi
 
       - name: Set deploy ref (no changes)
         if: steps.diff.outputs.changed != 'true'
