@@ -122,17 +122,17 @@ def main():
 
     seen = set()  # shared across all passes to avoid re-fetching
 
-    print("Pass 1: Crawling elastic org via Code Search...")
+    print("Pass 1: Crawling elastic org via Code Search...", flush=True)
     org_skills = crawl_elastic_org(client, seen)
-    print(f"  Found {len(org_skills)} skills")
+    print(f"  Found {len(org_skills)} skills", flush=True)
 
-    print("Pass 2: Crawling targeted repos via per-repo Code Search...")
+    print("Pass 2: Crawling targeted repos via per-repo Code Search...", flush=True)
     targeted_skills = crawl_targeted_repos(client, targeted_repos, seen)
-    print(f"  Found {len(targeted_skills)} skills")
+    print(f"  Found {len(targeted_skills)} skills", flush=True)
 
-    print("Pass 3: Crawling personal repos...")
+    print("Pass 3: Crawling personal repos...", flush=True)
     personal_skills = crawl_personal_repos(client, personal_repos)
-    print(f"  Found {len(personal_skills)} skills")
+    print(f"  Found {len(personal_skills)} skills", flush=True)
 
     all_skills = org_skills + targeted_skills + personal_skills
 

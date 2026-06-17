@@ -23,6 +23,7 @@ class GitHubClient:
             resp = self.session.get(
                 f"{self.BASE}/search/code",
                 params={"q": query, "per_page": 100, "page": page},
+                timeout=30,
             )
             if resp.status_code == 403:
                 print(f"Warning: Code Search cap hit at page {page} for query: {query!r}")
@@ -40,14 +41,14 @@ class GitHubClient:
 
     def get_file_content(self, owner: str, repo: str, path: str) -> str:
         """Fetch and decode a file's content from the Contents API."""
-        resp = self.session.get(f"{self.BASE}/repos/{owner}/{repo}/contents/{path}")
+        resp = self.session.get(f"{self.BASE}/repos/{owner}/{repo}/contents/{path}", timeout=30)
         resp.raise_for_status()
         data = resp.json()
         return base64.b64decode(data["content"]).decode("utf-8")
 
     def get_repo_default_branch(self, owner: str, repo: str) -> str:
         """Return the default branch name for a repo."""
-        resp = self.session.get(f"{self.BASE}/repos/{owner}/{repo}")
+        resp = self.session.get(f"{self.BASE}/repos/{owner}/{repo}", timeout=30)
         resp.raise_for_status()
         return resp.json()["default_branch"]
 
@@ -56,6 +57,7 @@ class GitHubClient:
         resp = self.session.get(
             f"{self.BASE}/repos/{owner}/{repo}/commits",
             params={"path": path, "per_page": 1},
+            timeout=30,
         )
         resp.raise_for_status()
         commits = resp.json()
@@ -71,6 +73,7 @@ class GitHubClient:
         resp = self.session.get(
             f"{self.BASE}/repos/{owner}/{repo}/git/trees/{branch}",
             params={"recursive": "1"},
+            timeout=30,
         )
         resp.raise_for_status()
         return resp.json().get("tree", [])
