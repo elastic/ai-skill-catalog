@@ -5,16 +5,15 @@ on:
     - cron: '0 2 * * *'   # 02:00 UTC daily
   workflow_dispatch:        # Allow manual re-runs
 
-permissions:
-  contents: write
-  pages: write
-  id-token: write
-
 jobs:
   crawl:
     runs-on: ubuntu-latest
+    permissions:
+      contents: write
+      pull-requests: write
     outputs:
       skills_changed: ${{ steps.diff.outputs.changed }}
+      deploy_ref: ${{ steps.push.outputs.ref || steps.push_noop.outputs.ref }}
     steps:
       - uses: actions/checkout@v4
 
@@ -36,25 +35,54 @@ jobs:
         run: |
           git diff --quiet site/skills.json && echo "changed=false" >> "$GITHUB_OUTPUT" || echo "changed=true" >> "$GITHUB_OUTPUT"
 
-      - name: Commit updated skills.json
+      - name: Push to branch and open PR
         if: steps.diff.outputs.changed == 'true'
+        id: push
+        env:
+          GH_TOKEN: ${{ github.token }}
         run: |
+          BRANCH="crawl/$(date -u +%Y-%m-%d)"
+          echo "ref=$BRANCH" >> "$GITHUB_OUTPUT"
           git config user.name "skill-crawler[bot]"
           git config user.email "skill-crawler[bot]@users.noreply.github.com"
+          git checkout -B "$BRANCH"
           git add site/skills.json
-          git commit -m "chore: nightly skill crawl $(date -u +%Y-%m-%d)"
-          git push
+          TOTAL=$(python3 -c "import json; d=json.load(open('site/skills.json')); print(d['total'])")
+          git commit -m "chore: nightly skill crawl $(date -u +%Y-%m-%d) — ${TOTAL} skills"
+          REMOTE_SHA=$(git ls-remote --heads origin "$BRANCH" | awk '{print $1}')
+          if [ -n "$REMOTE_SHA" ]; then
+            git push --force-with-lease=refs/heads/$BRANCH:$REMOTE_SHA origin "$BRANCH"
+          else
+            git push origin "$BRANCH"
+          fi
+          if ! gh pr create \
+            --title "chore: nightly skill crawl $(date -u +%Y-%m-%d)" \
+            --body "Automated nightly crawl update: **${TOTAL} skills** indexed." \
+            --base main \
+            --head "$BRANCH"; then
+            # Don't fail if a PR already exists for this branch; fail on other errors.
+            gh pr view --head "$BRANCH" --json url >/dev/null
+          fi
+
+      - name: Set deploy ref (no changes)
+        if: steps.diff.outputs.changed != 'true'
+        id: push_noop
+        run: echo "ref=main" >> "$GITHUB_OUTPUT"
 
   deploy:
     needs: crawl
     runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      pages: write
+      id-token: write
     environment:
       name: github-pages
       url: ${{ steps.deployment.outputs.page_url }}
     steps:
       - uses: actions/checkout@v4
         with:
-          ref: main   # Fetch after potential crawl commit
+          ref: ${{ needs.crawl.outputs.deploy_ref || 'main' }}
 
       - uses: actions/configure-pages@v5
 
