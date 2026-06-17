@@ -5,15 +5,12 @@ on:
     - cron: '0 2 * * *'   # 02:00 UTC daily
   workflow_dispatch:        # Allow manual re-runs
 
-permissions:
-  contents: write
-  pages: write
-  id-token: write
-  pull-requests: write
-
 jobs:
   crawl:
     runs-on: ubuntu-latest
+    permissions:
+      contents: write
+      pull-requests: write
     outputs:
       skills_changed: ${{ steps.diff.outputs.changed }}
       deploy_ref: ${{ steps.push.outputs.ref || steps.push_noop.outputs.ref }}
@@ -44,15 +41,20 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          BRANCH="crawl/$(date -u +%Y-%m-%d)-${GITHUB_RUN_ID}"
+          BRANCH="crawl/$(date -u +%Y-%m-%d)"
           echo "ref=$BRANCH" >> "$GITHUB_OUTPUT"
           git config user.name "skill-crawler[bot]"
           git config user.email "skill-crawler[bot]@users.noreply.github.com"
-          git checkout -b "$BRANCH"
+          git checkout -B "$BRANCH"
           git add site/skills.json
           TOTAL=$(python3 -c "import json; d=json.load(open('site/skills.json')); print(d['total'])")
           git commit -m "chore: nightly skill crawl $(date -u +%Y-%m-%d) — ${TOTAL} skills"
-          git push origin "$BRANCH"
+          REMOTE_SHA=$(git ls-remote --heads origin "$BRANCH" | awk '{print $1}')
+          if [ -n "$REMOTE_SHA" ]; then
+            git push --force-with-lease=refs/heads/$BRANCH:$REMOTE_SHA origin "$BRANCH"
+          else
+            git push origin "$BRANCH"
+          fi
           if ! gh pr create \
             --title "chore: nightly skill crawl $(date -u +%Y-%m-%d)" \
             --body "Automated nightly crawl update: **${TOTAL} skills** indexed." \
@@ -70,6 +72,10 @@ jobs:
   deploy:
     needs: crawl
     runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      pages: write
+      id-token: write
     environment:
       name: github-pages
       url: ${{ steps.deployment.outputs.page_url }}
