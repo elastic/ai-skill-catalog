@@ -17,6 +17,7 @@ jobs:
     outputs:
       skills_changed: ${{ steps.diff.outputs.changed }}
       deploy_ref: ${{ steps.push.outputs.ref || steps.push_noop.outputs.ref }}
+    steps:
       - uses: actions/checkout@v4
 
       - uses: actions/setup-python@v5
@@ -41,7 +42,7 @@ jobs:
         if: steps.diff.outputs.changed == 'true'
         id: push
         env:
-          GH_TOKEN: ${{ secrets.GH_PAT }}
+          GH_TOKEN: ${{ github.token }}
         run: |
           BRANCH="crawl/$(date -u +%Y-%m-%d)-${GITHUB_RUN_ID}"
           echo "ref=$BRANCH" >> "$GITHUB_OUTPUT"
